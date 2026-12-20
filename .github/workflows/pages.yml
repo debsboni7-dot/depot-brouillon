@@ -1,0 +1,47 @@
+name: Publier Souls Cartoon
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+        with:
+          enablement: true
+      - name: Prepare game
+        run: |
+          python3 - <<'PY'
+          import zipfile, pathlib, shutil
+          root = pathlib.Path('site')
+          root.mkdir()
+          with zipfile.ZipFile('souls_cartoon_web (1).zip') as z:
+              entries = [n for n in z.namelist() if n.endswith('index.html')]
+              entry = min(entries, key=lambda n: n.count('/'))
+              prefix = entry[:-len('index.html')]
+              for info in z.infolist():
+                  if not info.filename.startswith(prefix) or info.is_dir(): continue
+                  rel = pathlib.PurePosixPath(info.filename[len(prefix):])
+                  if rel.is_absolute() or '..' in rel.parts: raise ValueError('Invalid path')
+                  dest = root.joinpath(*rel.parts)
+                  dest.parent.mkdir(parents=True, exist_ok=True)
+                  with z.open(info) as src, dest.open('wb') as out: shutil.copyfileobj(src,out)
+          PY
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v4

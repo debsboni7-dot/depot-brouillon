@@ -1,0 +1,41 @@
+name: Extraire Souls Cartoon
+on:
+  push:
+    paths:
+      - 'souls_cartoon_web (1).zip'
+      - '.github/workflows/extract-game.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract game
+        run: |
+          python3 - <<'PY'
+          import zipfile, pathlib, shutil
+          root = pathlib.Path('game')
+          with zipfile.ZipFile('souls_cartoon_web (1).zip') as z:
+              files = [n for n in z.namelist() if n.endswith('index.html')]
+              if not files: raise Exception('index.html introuvable')
+              entry = min(files, key=lambda n: n.count('/'))
+              prefix = entry[:-len('index.html')]
+              for info in z.infolist():
+                  if not info.filename.startswith(prefix) or info.is_dir(): continue
+                  rel = pathlib.PurePosixPath(info.filename[len(prefix):])
+                  if rel.is_absolute() or '..' in rel.parts: raise Exception('Chemin invalide')
+                  dest = root.joinpath(*rel.parts)
+                  dest.parent.mkdir(parents=True, exist_ok=True)
+                  with z.open(info) as src, dest.open('wb') as out: shutil.copyfileobj(src, out)
+          PY
+      - name: Commit extracted game
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add game
+          if ! git diff --cached --quiet; then
+            git commit -m "Extraire Souls Cartoon"
+            git push
+          fi
